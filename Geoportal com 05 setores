@@ -1,1 +1,502 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spatialis WebGIS | Geoportal Interativo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .font-display { font-family: 'Space Grotesk', sans-serif; }
+    #map { height: calc(100vh - 64px); width: 100%; z-index: 1; }
+    .leaflet-popup-content-wrapper { border-radius: 12px; }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 overflow-hidden">
 
+  <!-- Topbar -->
+  <header class="h-16 bg-[#14233C] border-b border-white/10 px-3 sm:px-6 flex items-center justify-between z-30 relative">
+    <div class="flex items-center gap-2.5 sm:gap-3">
+      <!-- Botão Toggle Barra Lateral -->
+      <button onclick="toggleSidebar()" id="toggle-sidebar-btn" title="Ocultar ou mostrar painel lateral" class="p-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-white transition flex items-center gap-1.5 text-xs font-semibold">
+        <svg id="icon-sidebar-close" class="w-4 h-4 hidden md:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+        </svg>
+        <svg id="icon-sidebar-open" class="w-4 h-4 md:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+        <span id="sidebar-btn-label" class="hidden sm:inline">Ocultar Painel</span>
+      </button>
+
+      <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-gradient-to-br from-[#1E5A5F] to-[#3CA078] flex items-center justify-center font-display font-bold text-white shadow shrink-0">
+        S
+      </div>
+      <div>
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <span class="font-display font-bold text-sm sm:text-base tracking-wide text-white">SPATIALIS</span>
+          <span class="px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-bold uppercase rounded bg-[#3CA078]/20 text-[#3CA078] border border-[#3CA078]/30">WebGIS</span>
+        </div>
+        <p class="hidden sm:block text-[11px] text-slate-400 leading-none mt-0.5">SIRGAS 2000 / UTM 24S • Monitoramento Territorial</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3">
+      <span id="coords-display" class="hidden lg:inline-block font-mono text-xs text-slate-300 bg-black/30 px-3 py-1.5 rounded-lg border border-white/10">
+        Lat: -3.87680 | Lon: -38.62540
+      </span>
+      <a href="index.html" class="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white transition whitespace-nowrap">
+        ← Voltar
+      </a>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="relative flex h-[calc(100vh-64px)] overflow-hidden">
+    <!-- Backdrop escuro no mobile quando a barra estiver aberta -->
+    <div id="sidebar-backdrop" onclick="toggleSidebar()" class="hidden fixed inset-0 top-16 bg-black/50 z-10 md:hidden"></div>
+
+    <!-- Left Sidebar: Camadas & Diagnóstico -->
+    <aside id="sidebar" class="fixed md:relative top-16 md:top-0 left-0 z-20 w-[86vw] max-w-[380px] md:w-[410px] bg-[#0E1829]/95 backdrop-blur-md border-r border-white/10 h-[calc(100vh-64px)] flex flex-col justify-between overflow-y-auto p-5 transition-all duration-300 -translate-x-full md:translate-x-0 shrink-0">
+      <div class="space-y-5">
+        <!-- Cabeçalho interno mobile com botão fechar -->
+        <div class="flex items-center justify-between md:hidden pb-2 border-b border-white/10">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Camadas & Diagnóstico</span>
+          <button onclick="toggleSidebar()" class="px-2.5 py-1 rounded-lg bg-white/10 text-xs font-semibold text-white">
+            ✕ Fechar
+          </button>
+        </div>
+
+        <!-- Controle de Camadas (5 Setores) -->
+        <div>
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-[#3CA078]">Camadas Geoespaciais (5)</h2>
+            <button onclick="fitAllLayers()" class="text-[11px] text-slate-400 hover:text-white underline">Enquadrar tudo</button>
+          </div>
+          <div class="space-y-2 text-xs sm:text-sm">
+            <label class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:border-white/25 transition">
+              <div class="flex items-center gap-2.5">
+                <input type="checkbox" id="layer-risco" checked class="accent-[#3CA078] w-4 h-4" />
+                <span>01. Risco Hidrológico</span>
+              </div>
+              <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+            </label>
+
+            <label class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:border-white/25 transition">
+              <div class="flex items-center gap-2.5">
+                <input type="checkbox" id="layer-urbano" checked class="accent-[#3CA078] w-4 h-4" />
+                <span>02. Cadastro Urbano (CTM)</span>
+              </div>
+              <span class="w-3 h-3 rounded-full bg-sky-400"></span>
+            </label>
+
+            <label class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:border-white/25 transition">
+              <div class="flex items-center gap-2.5">
+                <input type="checkbox" id="layer-app" checked class="accent-[#3CA078] w-4 h-4" />
+                <span>03. APP & Reserva (CAR)</span>
+              </div>
+              <span class="w-3 h-3 rounded-full bg-emerald-400"></span>
+            </label>
+
+            <label class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:border-white/25 transition">
+              <div class="flex items-center gap-2.5">
+                <input type="checkbox" id="layer-geotec" checked class="accent-[#3CA078] w-4 h-4" />
+                <span>04. Risco Geotécnico / Encostas</span>
+              </div>
+              <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+            </label>
+
+            <label class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:border-white/25 transition">
+              <div class="flex items-center gap-2.5">
+                <input type="checkbox" id="layer-ind" checked class="accent-[#3CA078] w-4 h-4" />
+                <span>05. Geomarketing & Industrial</span>
+              </div>
+              <span class="w-3 h-3 rounded-full bg-purple-400"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Mapa Base -->
+        <div>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Mapa Base</h2>
+          <div class="grid grid-cols-2 gap-2 text-xs font-semibold">
+            <button onclick="setBasemap('streets')" id="btn-streets" class="py-2 px-3 rounded-lg bg-[#1E5A5F] text-white border border-[#3CA078]">
+              Cartográfico
+            </button>
+            <button onclick="setBasemap('satellite')" id="btn-satellite" class="py-2 px-3 rounded-lg bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10">
+              Satélite Orbital
+            </button>
+          </div>
+        </div>
+
+        <!-- Painel de Inspeção Detalhado -->
+        <div class="p-4 rounded-2xl bg-[#14233C] border border-white/10 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-[#3CA078]">Ficha Técnica do Setor</span>
+            <span id="feat-tag" class="px-2 py-0.5 text-[10px] font-bold rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">RISCO ALTO</span>
+          </div>
+
+          <div>
+            <h3 id="feat-title" class="font-display font-bold text-base text-white leading-snug">01. Carta de Risco Hidrológico • Setor Norte</h3>
+            <p id="feat-desc" class="text-xs text-slate-300 leading-relaxed mt-1.5">
+              Área de planície fluvial com baixa declividade e alta impermeabilização do solo, sujeita a alagamentos sazonais durante eventos de precipitação intensa.
+            </p>
+          </div>
+
+          <!-- Grid de Parâmetros Técnicos -->
+          <div class="grid grid-cols-2 gap-2 pt-2.5 border-t border-white/10 text-xs">
+            <div class="p-2.5 rounded-lg bg-black/20 border border-white/5">
+              <span class="text-slate-400 block text-[10px] uppercase tracking-wider">Área Levantada</span>
+              <strong id="feat-area" class="text-white font-display text-sm">142,8 ha</strong>
+            </div>
+            <div class="p-2.5 rounded-lg bg-black/20 border border-white/5">
+              <span class="text-slate-400 block text-[10px] uppercase tracking-wider">Perímetro</span>
+              <strong id="feat-perim" class="text-white font-display text-sm">4,92 km</strong>
+            </div>
+            <div class="p-2.5 rounded-lg bg-black/20 border border-white/5">
+              <span class="text-slate-400 block text-[10px] uppercase tracking-wider">Declividade Média</span>
+              <strong id="feat-slope" class="text-amber-300 font-display text-sm">1,4% (Plano)</strong>
+            </div>
+            <div class="p-2.5 rounded-lg bg-black/20 border border-white/5">
+              <span class="text-slate-400 block text-[10px] uppercase tracking-wider">Altitude (Cota)</span>
+              <strong id="feat-alt" class="text-white font-display text-sm">28 m – 34 m</strong>
+            </div>
+            <div class="col-span-2 p-2.5 rounded-lg bg-black/20 border border-white/5">
+              <span class="text-slate-400 block text-[10px] uppercase tracking-wider">Uso e Cobertura do Solo</span>
+              <strong id="feat-landuse" class="text-slate-100 font-medium text-xs mt-0.5 block">Ocupação urbana consolidada (74%) e solo exposto (26%)</strong>
+            </div>
+            <div class="p-2.5 rounded-lg bg-black/20 border border-white/5">
+              <span class="text-slate-400 block text-[10px] uppercase tracking-wider">Acurácia / Sensor</span>
+              <strong id="feat-source" class="text-[#3CA078] font-display text-xs">RTK ± 3,5 cm / Drone</strong>
+            </div>
+            <div class="p-2.5 rounded-lg bg-black/20 border border-white/5">
+              <span class="text-slate-400 block text-[10px] uppercase tracking-wider">Data Levantamento</span>
+              <strong id="feat-date" class="text-white font-display text-xs">14/10/2026</strong>
+            </div>
+          </div>
+
+          <!-- Recomendação Técnica -->
+          <div class="p-3 rounded-xl bg-[#1E5A5F]/25 border border-[#3CA078]/30">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#3CA078] block mb-1">Recomendação Técnica</span>
+            <p id="feat-rec" class="text-xs text-slate-200 leading-relaxed">
+              Implantar sistema de microdrenagem urbana, desassorear canal principal e restringir novos parcelamentos na faixa de inundação.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-4 mt-4 border-t border-white/10 text-[11px] text-slate-400 flex items-center justify-between">
+        <span>Spatialis Inteligência Geográfica</span>
+        <span>v1.3 • 5 Setores</span>
+      </div>
+    </aside>
+
+    <!-- Map Container -->
+    <main class="flex-1 relative w-full">
+      <div id="map"></div>
+
+      <!-- Botão Flutuante Inferior no Mobile para abrir Ficha Técnica rapidamente -->
+      <button onclick="openSidebar()" id="floating-panel-btn" class="md:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-10 px-4 py-2.5 rounded-full bg-[#14233C]/95 border border-[#3CA078]/60 text-white text-xs font-bold shadow-2xl flex items-center gap-2 backdrop-blur-md">
+        <span class="w-2.5 h-2.5 rounded-full bg-[#3CA078] animate-pulse"></span>
+        <span>Camadas & Ficha Técnica (5)</span>
+      </button>
+    </main>
+  </div>
+
+  <script>
+    // Inicializa mapa focado na Região Metropolitana de Fortaleza / Maracanaú (CE)
+    const map = L.map('map', { zoomControl: false }).setView([-3.8775, -38.6240], 13);
+    L.control.zoom({ position: 'topright' }).addTo(map);
+
+    const streetsLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO | Spatialis WebGIS'
+    }).addTo(map);
+
+    const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      attribution: '&copy; Esri World Imagery | Spatialis WebGIS'
+    });
+
+    // Controle Responsivo da Barra Lateral
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    const btnLabel = document.getElementById('sidebar-btn-label');
+    const floatingBtn = document.getElementById('floating-panel-btn');
+    let isMobile = () => window.innerWidth < 768;
+    let sidebarOpen = !isMobile();
+
+    function syncSidebarUI() {
+      if (isMobile()) {
+        if (sidebarOpen) {
+          sidebar.classList.remove('-translate-x-full', 'hidden');
+          sidebar.classList.add('translate-x-0');
+          backdrop.classList.remove('hidden');
+          floatingBtn.classList.add('hidden');
+          btnLabel.textContent = 'Fechar Painel';
+        } else {
+          sidebar.classList.add('-translate-x-full');
+          sidebar.classList.remove('translate-x-0');
+          backdrop.classList.add('hidden');
+          floatingBtn.classList.remove('hidden');
+          btnLabel.textContent = 'Abrir Painel';
+        }
+      } else {
+        backdrop.classList.add('hidden');
+        if (sidebarOpen) {
+          sidebar.classList.remove('hidden', '-translate-x-full');
+          sidebar.classList.add('md:flex');
+          btnLabel.textContent = 'Ocultar Painel';
+        } else {
+          sidebar.classList.add('hidden');
+          sidebar.classList.remove('md:flex');
+          btnLabel.textContent = 'Mostrar Painel';
+        }
+      }
+      setTimeout(() => map.invalidateSize(), 310);
+    }
+
+    function toggleSidebar() {
+      sidebarOpen = !sidebarOpen;
+      syncSidebarUI();
+    }
+
+    function openSidebar() {
+      sidebarOpen = true;
+      syncSidebarUI();
+    }
+
+    window.addEventListener('resize', () => {
+      sidebarOpen = !isMobile();
+      syncSidebarUI();
+    });
+    syncSidebarUI();
+
+    function setBasemap(type) {
+      if (type === 'streets') {
+        if (!map.hasLayer(streetsLayer)) map.addLayer(streetsLayer);
+        if (map.hasLayer(satelliteLayer)) map.removeLayer(satelliteLayer);
+        document.getElementById('btn-streets').className = 'py-2 px-3 rounded-lg bg-[#1E5A5F] text-white border border-[#3CA078]';
+        document.getElementById('btn-satellite').className = 'py-2 px-3 rounded-lg bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10';
+      } else {
+        if (!map.hasLayer(satelliteLayer)) map.addLayer(satelliteLayer);
+        if (map.hasLayer(streetsLayer)) map.removeLayer(streetsLayer);
+        document.getElementById('btn-satellite').className = 'py-2 px-3 rounded-lg bg-[#1E5A5F] text-white border border-[#3CA078]';
+        document.getElementById('btn-streets').className = 'py-2 px-3 rounded-lg bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10';
+      }
+    }
+
+    // Atualiza coordenadas em tempo real
+    map.on('mousemove', function(e) {
+      document.getElementById('coords-display').textContent =
+        `Lat: ${e.latlng.lat.toFixed(5)} | Lon: ${e.latlng.lng.toFixed(5)}`;
+    });
+
+    // Função para atualizar painel lateral completo
+    function updateInspector(data) {
+      document.getElementById('feat-tag').textContent = data.tag;
+      document.getElementById('feat-tag').className = data.tagClass;
+      document.getElementById('feat-title').textContent = data.title;
+      document.getElementById('feat-desc').textContent = data.desc;
+      document.getElementById('feat-area').textContent = data.area;
+      document.getElementById('feat-perim').textContent = data.perim;
+      document.getElementById('feat-slope').textContent = data.slope;
+      document.getElementById('feat-slope').className = data.slopeClass;
+      document.getElementById('feat-alt').textContent = data.alt;
+      document.getElementById('feat-landuse').textContent = data.landuse;
+      document.getElementById('feat-source').textContent = data.source;
+      document.getElementById('feat-date').textContent = data.date;
+      document.getElementById('feat-rec').textContent = data.rec;
+
+      if (isMobile()) {
+        openSidebar();
+      }
+    }
+
+    // SETOR 01: Carta de Risco Hidrológico
+    const polyRisco = L.polygon([
+      [-3.8715, -38.6345],
+      [-3.8695, -38.6265],
+      [-3.8755, -38.6240],
+      [-3.8772, -38.6320]
+    ], {
+      color: '#f43f5e',
+      fillColor: '#f43f5e',
+      fillOpacity: 0.35,
+      weight: 2
+    }).addTo(map);
+
+    polyRisco.on('click', () => {
+      updateInspector({
+        tag: 'RISCO ALTO',
+        tagClass: 'px-2 py-0.5 text-[10px] font-bold rounded bg-rose-500/20 text-rose-300 border border-rose-500/30',
+        title: '01. Carta de Risco Hidrológico • Setor Norte',
+        desc: 'Área de planície fluvial com baixa declividade e alta impermeabilização do solo, sujeita a alagamentos sazonais durante eventos de precipitação intensa.',
+        area: '142,8 ha',
+        perim: '4,92 km',
+        slope: '1,4% (Plano)',
+        slopeClass: 'text-rose-300 font-display text-sm',
+        alt: '28 m – 34 m',
+        landuse: 'Ocupação urbana consolidada (74%) e solo exposto (26%)',
+        source: 'RTK ± 3,5 cm / Drone',
+        date: '14/10/2026',
+        rec: 'Implantar sistema de microdrenagem urbana, desassorear canal principal e restringir novos parcelamentos na faixa de inundação.'
+      });
+    });
+    polyRisco.bindPopup('<strong>01. Carta de Risco Hidrológico</strong><br>Toque para abrir a ficha técnica.');
+
+    // SETOR 02: Cadastro Técnico Urbano (CTM)
+    const polyUrbano = L.polygon([
+      [-3.8780, -38.6225],
+      [-3.8760, -38.6140],
+      [-3.8835, -38.6125],
+      [-3.8848, -38.6210]
+    ], {
+      color: '#38bdf8',
+      fillColor: '#38bdf8',
+      fillOpacity: 0.3,
+      weight: 2
+    }).addTo(map);
+
+    polyUrbano.on('click', () => {
+      updateInspector({
+        tag: 'CTM URBANO',
+        tagClass: 'px-2 py-0.5 text-[10px] font-bold rounded bg-sky-500/20 text-sky-300 border border-sky-500/30',
+        title: '02. Cadastro Técnico Multifinalitário • Zona Leste',
+        desc: 'Vetorização de 1.840 lotes urbanos, arruamento e gabarito construtivo obtidos via ortomosaico RGB de alta resolução para atualização cadastral e tributária.',
+        area: '318,4 ha',
+        perim: '7,35 km',
+        slope: '4,8% (Suave Ondulado)',
+        slopeClass: 'text-sky-300 font-display text-sm',
+        alt: '36 m – 52 m',
+        landuse: 'Residencial e comercial (68%), sistema viário (20%) e vazios urbanos (12%)',
+        source: 'Ortofoto ± 5,0 cm',
+        date: '22/10/2026',
+        rec: 'Sincronizar base vetorial PostGIS com o cadastro imobiliário municipal e priorizar regularização fundiária nos lotes em expansão.'
+      });
+    });
+    polyUrbano.bindPopup('<strong>02. Cadastro Técnico Urbano (CTM)</strong><br>Toque para abrir a ficha técnica.');
+
+    // SETOR 03: APP & Reserva Ambiental (CAR)
+    const polyApp = L.polygon([
+      [-3.8825, -38.6360],
+      [-3.8805, -38.6285],
+      [-3.8875, -38.6265],
+      [-3.8890, -38.6345]
+    ], {
+      color: '#34d399',
+      fillColor: '#34d399',
+      fillOpacity: 0.35,
+      weight: 2
+    }).addTo(map);
+
+    polyApp.on('click', () => {
+      updateInspector({
+        tag: 'AMBIENTAL / CAR',
+        tagClass: 'px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30',
+        title: '03. Zona de Amortecimento & APP • Setor Sul',
+        desc: 'Delimitação georreferenciada de Área de Preservação Permanente ciliar e remanescente florestal nativo para licenciamento ambiental e certificação CAR.',
+        area: '215,0 ha',
+        perim: '6,18 km',
+        slope: '11,2% (Ondulado)',
+        slopeClass: 'text-emerald-300 font-display text-sm',
+        alt: '41 m – 69 m',
+        landuse: 'Vegetação nativa arbórea (82%), mata ciliar (13%) e pastagem (5%)',
+        source: 'GNSS RTK ± 2,0 cm',
+        date: '03/11/2026',
+        rec: 'Manter isolamento perimétrico da APP, executar cercamento preventivo e iniciar recomposição florística nos 5% de área antropizada.'
+      });
+    });
+    polyApp.bindPopup('<strong>03. APP & Reserva Ambiental (CAR)</strong><br>Toque para abrir a ficha técnica.');
+
+    // SETOR 04: Risco Geotécnico & Encostas
+    const polyGeotec = L.polygon([
+      [-3.8855, -38.6230],
+      [-3.8842, -38.6155],
+      [-3.8908, -38.6142],
+      [-3.8918, -38.6218]
+    ], {
+      color: '#fbbf24',
+      fillColor: '#fbbf24',
+      fillOpacity: 0.35,
+      weight: 2
+    }).addTo(map);
+
+    polyGeotec.on('click', () => {
+      updateInspector({
+        tag: 'GEOTÉCNICO • MODERADO',
+        tagClass: 'px-2 py-0.5 text-[10px] font-bold rounded bg-amber-500/20 text-amber-300 border border-amber-500/30',
+        title: '04. Suscetibilidade Geotécnica & Encostas • Sudeste',
+        desc: 'Mapeamento clinográfico e de estabilidade de taludes com Modelo Digital de Terreno (MDT) para identificação de processos erosivos laminares e ravinas.',
+        area: '186,5 ha',
+        perim: '5,44 km',
+        slope: '24,6% (Forte Ondulado)',
+        slopeClass: 'text-amber-300 font-display text-sm',
+        alt: '68 m – 124 m',
+        landuse: 'Vegetação arbustiva (54%), cortes de talude/obras (28%) e solo exposto (18%)',
+        source: 'MDT Drone ± 4,0 cm',
+        date: '18/11/2026',
+        rec: 'Executar retaludamento, canaletas de drenagem superficial de crista e revegetação com gramíneas nos taludes expostos.'
+      });
+    });
+    polyGeotec.bindPopup('<strong>04. Risco Geotécnico & Encostas</strong><br>Toque para abrir a ficha técnica.');
+
+    // SETOR 05: Geomarketing & Zoneamento Industrial
+    const polyInd = L.polygon([
+      [-3.8675, -38.6235],
+      [-3.8658, -38.6150],
+      [-3.8732, -38.6132],
+      [-3.8748, -38.6215]
+    ], {
+      color: '#c084fc',
+      fillColor: '#c084fc',
+      fillOpacity: 0.32,
+      weight: 2
+    }).addTo(map);
+
+    polyInd.on('click', () => {
+      updateInspector({
+        tag: 'GEOMARKETING / B2B',
+        tagClass: 'px-2 py-0.5 text-[10px] font-bold rounded bg-purple-500/20 text-purple-300 border border-purple-500/30',
+        title: '05. Polo Logístico & Geomarketing • Nordeste',
+        desc: 'Estudo de inteligência locacional cruzando malha rodoviária estrutural, fluxo de cargas, densidade demográfica e disponibilidade de glebas industriais.',
+        area: '410,2 ha',
+        perim: '8,60 km',
+        slope: '3,1% (Plano a Suave)',
+        slopeClass: 'text-purple-300 font-display text-sm',
+        alt: '32 m – 45 m',
+        landuse: 'Galpões industriais/logísticos (58%), eixos viários (22%) e glebas livres (20%)',
+        source: 'SIG + Censo + Ortofoto',
+        date: '29/11/2026',
+        rec: 'Área de altíssima atratividade para centros de distribuição e indústrias de baixo impacto; recomendada aquisição prioritária nas glebas lindeiras à rodovia.'
+      });
+    });
+    polyInd.bindPopup('<strong>05. Geomarketing & Zoneamento Industrial</strong><br>Toque para abrir a ficha técnica.');
+
+    // Grupo com todos os 5 polígonos para enquadramento automático
+    const allPolygonsGroup = L.featureGroup([polyRisco, polyUrbano, polyApp, polyGeotec, polyInd]);
+    map.fitBounds(allPolygonsGroup.getBounds(), { padding: [30, 30] });
+
+    function fitAllLayers() {
+      map.fitBounds(allPolygonsGroup.getBounds(), { padding: [30, 30] });
+    }
+
+    // Controle dos Checkboxes de Camadas
+    document.getElementById('layer-risco').addEventListener('change', (e) => {
+      e.target.checked ? polyRisco.addTo(map) : map.removeLayer(polyRisco);
+    });
+    document.getElementById('layer-urbano').addEventListener('change', (e) => {
+      e.target.checked ? polyUrbano.addTo(map) : map.removeLayer(polyUrbano);
+    });
+    document.getElementById('layer-app').addEventListener('change', (e) => {
+      e.target.checked ? polyApp.addTo(map) : map.removeLayer(polyApp);
+    });
+    document.getElementById('layer-geotec').addEventListener('change', (e) => {
+      e.target.checked ? polyGeotec.addTo(map) : map.removeLayer(polyGeotec);
+    });
+    document.getElementById('layer-ind').addEventListener('change', (e) => {
+      e.target.checked ? polyInd.addTo(map) : map.removeLayer(polyInd);
+    });
+  </script>
+</body>
+</html>
